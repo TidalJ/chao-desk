@@ -563,6 +563,7 @@ public partial class SettingsWindow : Window
         PauseMaxCheck.IsChecked = s.PauseWhenMaximized;
         PauseBatteryCheck.IsChecked = s.PauseOnBattery;
         MouseCheck.IsChecked = s.MouseInteraction;
+        EdgeVolumeCheck.IsChecked = s.EdgeWheelVolume;
         StartupCheck.IsChecked = s.StartWithWindows;
         OnlineCheck.IsChecked = s.OnlineInfo;
         AutoUpdateCheck.IsChecked = s.CheckForUpdates;
@@ -590,6 +591,7 @@ public partial class SettingsWindow : Window
         s.PauseWhenMaximized = PauseMaxCheck.IsChecked == true;
         s.PauseOnBattery = PauseBatteryCheck.IsChecked == true;
         s.MouseInteraction = MouseCheck.IsChecked == true;
+        s.EdgeWheelVolume = EdgeVolumeCheck.IsChecked == true;
         s.StartWithWindows = StartupCheck.IsChecked == true;
         s.OnlineInfo = OnlineCheck.IsChecked == true;
         s.CheckForUpdates = AutoUpdateCheck.IsChecked == true;

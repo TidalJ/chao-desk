@@ -17,6 +17,8 @@ public partial class App : Application
 
     private AppHost? _host;
     private SingleInstance? _singleInstance;
+    private Health.UiWatchdog? _watchdog;
+    private Health.RenderHealth? _renderHealth;
     private bool _cleanedUp;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -27,6 +29,7 @@ public partial class App : Application
         bool exitRequested = e.Args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase));
         bool panelRequested = e.Args.Any(a => a.Equals("--panel", StringComparison.OrdinalIgnoreCase));
 
+        Health.AppRestart.WaitForPrevious(e.Args); // a restart: let the old copy finish leaving first
         StartupDiagnostics.Stage("Checking single instance");
         _singleInstance = new SingleInstance(
             onShowRequested: () => Dispatcher.BeginInvoke(ShowSettings),
@@ -54,6 +57,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
         {
             Log.Fatal(ev.ExceptionObject as Exception, "Unhandled exception");
+            if (ev.IsTerminating) Health.AppRestart.TryRelaunch($"crash ({ev.ExceptionObject?.GetType().Name})");
             Cleanup();
         };
         SessionEnding += (_, ev) =>
@@ -70,6 +74,7 @@ public partial class App : Application
             await _host.StartAsync();
             if (panelRequested) _host.TogglePanel();
             StartupDiagnostics.Stage("Startup complete");
+            StartHealthChecks();
             _ = Dispatcher.BeginInvoke(() => { StartupDiagnostics.Record("UI dispatcher responsive after startup"); StartupDiagnostics.Succeeded(); });
         }
         catch (Exception ex)
@@ -83,6 +88,22 @@ public partial class App : Application
     }
 
     private void ShowSettings() => _host?.ShowSettings();
+
+    /// <summary>A frozen window thread or windows that stopped drawing bring the app back by a restart.</summary>
+    private void StartHealthChecks()
+    {
+        _watchdog = new Health.UiWatchdog(Dispatcher, () =>
+        {
+            // Runs on the watchdog thread: the window thread cannot clean up, so end the process outright.
+            if (!Health.AppRestart.TryRelaunch("window thread frozen")) return;
+            Log.CloseAndFlush();
+            System.Diagnostics.Process.GetCurrentProcess().Kill(); // exit handlers could wait on the frozen thread
+        });
+        _renderHealth = new Health.RenderHealth(Dispatcher, () => _host?.ScreenAway == true, () =>
+        {
+            if (Health.AppRestart.TryRelaunch("windows stopped drawing")) ExitApp();
+        });
+    }
 
     /// <summary>
     /// The same executable doubles as the elevated file index helper and its one-time setup.
@@ -155,6 +176,8 @@ public partial class App : Application
         _cleanedUp = true;
         StartupDiagnostics.Stage("Cleanup started");
         Log.Information("Shutting down");
+        _watchdog?.Dispose(); // shutting down may keep the window thread busy for a while
+        _renderHealth?.Dispose();
         try { _host?.Dispose(); } catch (Exception ex) { Log.Warning(ex, "Host dispose failed"); }
         DesktopAttacher.RefreshDesktop();
         _singleInstance?.Dispose();

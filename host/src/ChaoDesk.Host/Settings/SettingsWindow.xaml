@@ -713,6 +713,15 @@
                                 <Separator Style="{StaticResource RowSeparator}" />
                                 <Grid Style="{StaticResource SettingRow}">
                                     <StackPanel>
+                                        <TextBlock Style="{StaticResource SettingLabel}" Text="Volume at the screen edge" />
+                                        <TextBlock Style="{StaticResource SettingHint}" Text="Scroll with the pointer on a screen's top or bottom edge."
+                                                   ToolTip="Up is louder, down is quieter. Fullscreen games and videos keep their wheel." />
+                                    </StackPanel>
+                                    <CheckBox x:Name="EdgeVolumeCheck" Style="{StaticResource ToggleSwitch}" Click="OnGeneralChanged" />
+                                </Grid>
+                                <Separator Style="{StaticResource RowSeparator}" />
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <StackPanel>
                                         <TextBlock Style="{StaticResource SettingLabel}" Text="Start with Windows" />
                                         <TextBlock Style="{StaticResource SettingHint}" Text="Launch Chao Desk when you sign in." />
                                     </StackPanel>

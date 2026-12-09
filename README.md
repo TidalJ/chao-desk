@@ -17,6 +17,8 @@ uTools and Everything without their ads and bundles:
   and folders without opening them.
 - **Translation** — translate recognised text and clipboard entries (Chinese ↔ English, or into another
   language), with free online services and no account.
+- **Volume at the screen edge** — push the pointer to the top or bottom of a screen and scroll to change the
+  volume (fullscreen games and videos keep their wheel; Settings → General turns it off).
 - **Interactive wallpaper** (optional) — a painted lotus pond behind your desktop icons, with koi that
   chase food when you click the water, a desktop card with calendar, tasks, weather and more.
 

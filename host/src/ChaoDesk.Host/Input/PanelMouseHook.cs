@@ -4,14 +4,19 @@ using static ChaoDesk.Host.Desktop.NativeMethods;
 
 namespace ChaoDesk.Host.Input;
 
-/// <summary>Consumes only the configured gesture. Work is dispatched after button-up, outside the hook.</summary>
+/// <summary>
+/// Consumes only the configured gesture. Work is dispatched after button-up, outside the hook. The same hook turns
+/// the wheel on a screen's top or bottom edge into volume steps, sent from this thread after the callback returns.
+/// </summary>
 public sealed class PanelMouseHook : IDisposable
 {
+    private const uint WM_EDGE_VOLUME = 0x8000 + 0x31; // WM_APP + n, posted to this thread
     private readonly LowLevelMouseProc _callback;
     private readonly Action _trigger;
     private readonly Thread _thread;
     private volatile string _mode;
-    private volatile bool _disposed;
+    private volatile bool _disposed, _edgeVolume;
+    private int _wheelPending;
     private uint _threadId, _swallowUp, _swallowData;
     private uint _firstTime;
     private POINT _firstPoint;
@@ -34,6 +39,8 @@ public sealed class PanelMouseHook : IDisposable
 
     public void SetMode(string mode) { _mode = mode; _firstTime = 0; }
 
+    public void SetEdgeVolume(bool enabled) => _edgeVolume = enabled;
+
     private void Run()
     {
         _threadId = GetCurrentThreadId();
@@ -42,7 +49,11 @@ public sealed class PanelMouseHook : IDisposable
         Log.Debug("Panel mouse trigger active: {Mode}", _mode);
         try
         {
-            while (!_disposed && GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref msg); DispatchMessage(ref msg); }
+            while (!_disposed && GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                if (msg.message == WM_EDGE_VOLUME) { SendVolumeSteps((int)msg.wParam); continue; }
+                TranslateMessage(ref msg); DispatchMessage(ref msg);
+            }
         }
         finally { UnhookWindowsHookEx(_hook); }
     }
@@ -53,6 +64,7 @@ public sealed class PanelMouseHook : IDisposable
         var mouse = (MSLLHOOKSTRUCT*)lParam;
         if ((mouse->flags & 1) != 0) return CallNextHookEx(_hook, code, wParam, lParam);
         uint message = (uint)wParam;
+        if (message == 0x20A && _edgeVolume && !_disposed && TryEdgeWheel(mouse)) return 1; // WM_MOUSEWHEEL
         bool sameButton = message is not (0x20B or 0x20C) || (mouse->mouseData >> 16) == _swallowData;
         if (_swallowUp != 0 && message == _swallowUp && sameButton)
         {
@@ -85,6 +97,41 @@ public sealed class PanelMouseHook : IDisposable
             catch (Exception ex) { Log.Warning(ex, "Could not dispatch panel pointer observation"); }
         }
         return CallNextHookEx(_hook, code, wParam, lParam);
+    }
+
+    /// <summary>A wheel turn on the top or bottom edge: queue volume steps and take the wheel. Cheap calls only.</summary>
+    private unsafe bool TryEdgeWheel(MSLLHOOKSTRUCT* mouse)
+    {
+        var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+        if (!GetMonitorInfo(MonitorFromPoint(mouse->pt, MONITOR_DEFAULTTONEAREST), ref info) ||
+            !EdgeVolume.AtEdge(mouse->pt.Y, info.rcMonitor))
+        {
+            _wheelPending = 0;
+            return false;
+        }
+        IntPtr front = GetForegroundWindow();
+        if (front != IntPtr.Zero && !IsShellWindow(front) && GetWindowRect(front, out RECT window) &&
+            EdgeVolume.IsFullscreen(window, info.rcMonitor, IsZoomed(front)))
+            return false;
+        int steps = EdgeVolume.Steps(ref _wheelPending, (short)(mouse->mouseData >> 16));
+        if (steps != 0) PostThreadMessage(_threadId, WM_EDGE_VOLUME, (IntPtr)steps, IntPtr.Zero);
+        return true;
+    }
+
+    private static bool IsShellWindow(IntPtr hwnd)
+    {
+        var name = new System.Text.StringBuilder(32);
+        GetClassName(hwnd, name, name.Capacity);
+        return name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+    }
+
+    private static void SendVolumeSteps(int steps)
+    {
+        try
+        {
+            for (int i = 0; i < Math.Min(Math.Abs(steps), 10); i++) KeyboardOutput.SendVolumeStep(steps > 0);
+        }
+        catch (Exception ex) { Log.Warning(ex, "Could not change the volume"); }
     }
 
     public void Dispose()

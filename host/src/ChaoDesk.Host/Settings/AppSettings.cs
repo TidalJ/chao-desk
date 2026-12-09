@@ -57,6 +57,8 @@ public sealed class AppSettings
     public const string DefaultPanelHotkey = "Ctrl+Space";
     public string PanelHotkey { get; set; } = DefaultPanelHotkey;
     public string PanelMouseTrigger { get; set; } = "middle";
+    /// <summary>The mouse wheel on the top or bottom edge of a screen changes the volume.</summary>
+    public bool EdgeWheelVolume { get; set; } = true;
     public Panel.GlassOptions PanelGlass { get; set; } = new();
     public List<Panel.PanelItem> PanelItems { get; set; } = Panel.PanelLayout.Defaults();
     public const string DefaultClipboardHotkey = "Shift+`";

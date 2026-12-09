@@ -182,6 +182,9 @@ Battery saver always pauses the wallpaper.	节电模式下总会暂停壁纸。
 Interaction and startup	交互与启动
 Enable mouse interaction	启用鼠标交互
 Clicks on empty desktop space reach the wallpaper, e.g. to feed the koi.	点击桌面空白处可与壁纸互动，例如投喂锦鲤。
+Volume at the screen edge	屏幕边缘调音量
+Scroll with the pointer on a screen's top or bottom edge.	鼠标放在屏幕顶端或底端，滚动滚轮即可调节音量。
+Up is louder, down is quieter. Fullscreen games and videos keep their wheel.	向上滚变大，向下滚变小。全屏游戏和视频不受影响。
 Start with Windows	开机自动启动
 Launch Chao Desk when you sign in.	登录 Windows 时启动 Chao Desk。
 Exchange rates, holidays and weather for the widgets, every 30 minutes.	为小组件获取汇率、节假日和天气，每 30 分钟更新。

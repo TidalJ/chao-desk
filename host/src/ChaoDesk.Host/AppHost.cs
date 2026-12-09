@@ -401,6 +401,7 @@ public sealed class AppHost : ISettingsHost, IDisposable
             ThemeManager.WallpaperChanged();
         }
         ApplyMouseInteraction();
+        UpdatePanelMouse();
         _online.Enabled = _settings.OnlineInfo && _wallpaperRunning;
         _updates.AutoCheck = _settings.CheckForUpdates;
         if (_settings.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Apply(_settings.StartWithWindows);
@@ -1049,11 +1050,13 @@ public sealed class AppHost : ISettingsHost, IDisposable
         string mode = _hotkeysSuspended ? "none" : _settings.PanelMouseTrigger;
         bool observe = _actionPanel?.IsVisible == true;
         Volatile.Write(ref _panelPointerOwner,observe ? new System.Windows.Interop.WindowInteropHelper(_actionPanel!).Handle : IntPtr.Zero);
-        // Hotkey-only panels still need outside-press dismissal. Reuse this
-        // same hook while visible; never install a second global mouse hook.
-        if (mode == "none" && !observe) { _panelMouse?.Dispose(); _panelMouse = null; return; }
+        // Hotkey-only panels still need outside-press dismissal, and the edge wheel changes the volume. Reuse this
+        // same hook for both; never install a second global mouse hook.
+        bool edgeVolume = _settings.EdgeWheelVolume;
+        if (mode == "none" && !observe && !edgeVolume) { _panelMouse?.Dispose(); _panelMouse = null; return; }
         if (_panelMouse == null) _panelMouse = new PanelMouseHook(mode, () => _messageWindow.Dispatch(TogglePanel));
         else _panelMouse.SetMode(mode);
+        _panelMouse.SetEdgeVolume(edgeVolume);
         _panelMouse.SetPressObserver(observe ? OnPanelPointerPress : null);
     }
 
@@ -1500,6 +1503,9 @@ public sealed class AppHost : ISettingsHost, IDisposable
         _saveDebounce.Stop();
         _saveDebounce.Start();
     }
+
+    /// <summary>Nobody can see the screen (locked, display off, going to sleep).</summary>
+    public bool ScreenAway => _pausePolicy.ScreenAway;
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {

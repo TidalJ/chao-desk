@@ -20,6 +20,13 @@ public static class KeyboardOutput
             await Task.Delay(15);
     }
 
+    /// <summary>Volume up or down by one system step; Windows shows its own volume flyout.</summary>
+    public static void SendVolumeStep(bool up)
+    {
+        ushort vk = up ? (ushort)0xAF : (ushort)0xAE; // VK_VOLUME_UP / VK_VOLUME_DOWN
+        SendUnchecked(Key(vk, false), Key(vk, true));
+    }
+
     public static void SendCtrlV() => SendUnchecked(Key(VK_CONTROL, false), Key(VK_V, false), Key(VK_V, true), Key(VK_CONTROL, true));
 
     public static void SendCtrlShiftT() => SendUnchecked(Key(VK_CONTROL, false), Key(VK_SHIFT, false), Key(0x54, false),

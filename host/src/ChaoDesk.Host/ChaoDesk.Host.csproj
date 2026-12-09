@@ -11,7 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>ChaoDesk</AssemblyName>
     <RootNamespace>ChaoDesk.Host</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <Product>Chao Desk</Product>
     <ApplicationIcon>Assets\chaodesk.ico</ApplicationIcon>
   </PropertyGroup>
@@ -39,6 +39,13 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ChaoDesk.Host.Tests" />
+  </ItemGroup>
+
+  <!-- WPF stops presenting while it believes no display is attached, and after some display changes (a virtual
+       display adapter appearing, a hybrid-GPU laptop switching adapters) it never notices the displays came back:
+       every window of the process stays white until restart. Keep rendering in that state instead. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable" Value="true" />
   </ItemGroup>
 
   <!-- PP-OCRv5 models (fetched by build.ps1 from models/ocr/models.json), shipped in the app's ocr folder. -->

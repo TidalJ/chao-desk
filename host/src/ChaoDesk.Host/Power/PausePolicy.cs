@@ -40,6 +40,9 @@ public sealed class PausePolicy : IDisposable
 
     public IReadOnlyDictionary<string, PauseReason> Current => _last;
 
+    /// <summary>The session is locked, the display is off or the machine is going to sleep.</summary>
+    public bool ScreenAway => _sessionLocked || _displayOff || _suspended;
+
     /// <summary>Raised when any monitor's pause reasons change.</summary>
     public event Action<IReadOnlyDictionary<string, PauseReason>>? Changed;
 
