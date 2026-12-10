@@ -100,6 +100,8 @@ public sealed class AppHost : ISettingsHost, IDisposable
         _manager = new WallpaperManager(devTools) { InitJsonFactory = BuildInitJson };
         _manager.StateChanged += OnManagerStateChanged;
         _manager.PageMessage += OnPageMessage;
+        _manager.GaveUp += () => Toast.Show(Loc.T("The wallpaper was paused"),
+            Loc.T("It failed several times in a row. The tools keep working; it comes back when Chao Desk restarts."));
 
         _tray = new TrayIcon(showSettings: true, showDevTools: devTools);
         _tray.LauncherRequested += ToggleLauncher;
@@ -419,6 +421,10 @@ public sealed class AppHost : ISettingsHost, IDisposable
         rows.Add((desktopSection, Loc.T("Parent window"), t == null ? "–" : $"0x{t.Parent:X} ({(t.IsValid ? Loc.T("alive") : Loc.T("lost"))})"));
         rows.Add((desktopSection, Loc.T("Windows version"), $"{Environment.OSVersion.Version} ({Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion", "")})"));
         rows.Add((renderingSection, "WebView2 Runtime", _manager.BrowserVersion ?? "–"));
+        rows.Add((renderingSection, Loc.T("Window drawing"), Health.RenderHealth.UsingSoftwareFallback
+            ? Loc.T("software (switched after a display fault)") : Loc.T("graphics card")));
+        rows.Add((renderingSection, Loc.T("Diagnostic dumps"), Directory.Exists(Health.DiagnosticDump.Folder)
+            ? Loc.F("{0} in {1}", Directory.GetFiles(Health.DiagnosticDump.Folder, "*.dmp").Length, Health.DiagnosticDump.Folder) : Loc.T("none")));
         rows.Add((renderingSection, Loc.T("Wallpaper"), _current == null ? "–" : $"{_current.Manifest.Name} ({_current.Id}) — {_current.Folder}"));
         rows.Add((renderingSection, Loc.T("Mouse hook"), _mouse != null ? Loc.T("installed") : Loc.T("not installed (interaction off)")));
         var reasons = _pausePolicy.Current;

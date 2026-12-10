@@ -30,6 +30,9 @@ public sealed class WallpaperManager : IDisposable
     private bool _rebuilding;
     private bool _rebuildPending;
     private bool _disposed;
+    private bool _recovering;
+    public static readonly TimeSpan RecoverySpan = TimeSpan.FromMinutes(10);
+    private readonly Health.RecoveryBudget _recoveries = new(3, RecoverySpan);
 
     public WallpaperManager(bool devTools)
     {
@@ -58,14 +61,91 @@ public sealed class WallpaperManager : IDisposable
     public async Task StartAsync(WallpaperContent content)
     {
         _content = content;
-        if (_env == null)
-        {
-            Directory.CreateDirectory(AppPaths.WebView2UserData);
-            var options = new CoreWebView2EnvironmentOptions(BrowserArguments);
-            _env = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebView2UserData, options);
-            Log.Information("WebView2 environment created (runtime {Version})", _env.BrowserVersionString);
-        }
+        await EnsureEnvironmentAsync();
         await RebuildAsync("startup");
+    }
+
+    private async Task EnsureEnvironmentAsync()
+    {
+        if (_env != null) return;
+        Directory.CreateDirectory(AppPaths.WebView2UserData);
+        var options = new CoreWebView2EnvironmentOptions(BrowserArguments);
+        _env = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebView2UserData, options);
+        Log.Information("WebView2 environment created (runtime {Version})", _env.BrowserVersionString);
+    }
+
+    /// <summary>The wallpaper kept failing and was stopped for this session; the tools go on without it.</summary>
+    public event Action? GaveUp;
+
+    /// <summary>How long one recovery step may take before the next, coarser one is tried.</summary>
+    public static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Like a browser recovering a crashed tab, in steps, smallest first, each with a time limit: a page process that
+    /// ends or hangs reloads that one monitor's page; if the page is not back in time, or the browser process itself
+    /// ended, a new browser process rebuilds every window (the GPU and utility processes WebView2 restarts by
+    /// itself); if that does not bring the wallpaper back either, it stops for the session and <see cref="GaveUp"/>
+    /// tells the user. A few recoveries per <see cref="RecoverySpan"/>; past that it stops straight away.
+    /// </summary>
+    private async void OnProcessFailed(WallpaperWindow w, CoreWebView2ProcessFailedKind kind)
+    {
+        bool page = kind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+            or CoreWebView2ProcessFailedKind.FrameRenderProcessExited;
+        bool browser = kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
+        if (_disposed || _content == null || _recovering || !(page || browser)) return;
+        if (!_recoveries.TryTake(DateTime.UtcNow)) { GiveUp("it keeps failing"); return; }
+        _recovering = true;
+        try
+        {
+            if (page && _windows.Contains(w))
+            {
+                Log.Warning("Wallpaper page on {Monitor} ended or hung; reloading it", w.Monitor.DeviceName);
+                w.Reload();
+                if (await WaitUntilAsync(() => w.IsPageReady || _disposed, StepTimeout))
+                {
+                    Log.Information("Wallpaper page on {Monitor} is back", w.Monitor.DeviceName);
+                    return;
+                }
+                Log.Warning("The page did not come back in {Seconds} s; restarting the wallpaper browser", StepTimeout.TotalSeconds);
+            }
+            else Log.Warning("Wallpaper browser process ended; starting a new one");
+
+            var restart = RestartBrowserAsync();
+            bool back = await Task.WhenAny(restart, Task.Delay(StepTimeout)) == restart && !restart.IsFaulted
+                && await WaitUntilAsync(() => _disposed || _windows.Any(x => x.IsPageReady), StepTimeout);
+            if (back) Log.Information("The wallpaper is back after a browser restart");
+            else GiveUp(restart.Exception?.InnerException?.Message ?? "it did not come back after a browser restart");
+        }
+        catch (Exception ex) { Log.Error(ex, "Wallpaper recovery failed"); GiveUp(ex.Message); }
+        finally { _recovering = false; }
+    }
+
+    private async Task RestartBrowserAsync()
+    {
+        DisposeWindows();
+        _env = null;
+        await Task.Delay(1000); // let the old browser process release the user data folder
+        await EnsureEnvironmentAsync();
+        await RebuildAsync("wallpaper browser restarted");
+    }
+
+    private void GiveUp(string why)
+    {
+        if (_disposed || _content == null) return;
+        Log.Error("Wallpaper stopped until Chao Desk starts again: {Why}", why);
+        Stop();
+        GaveUp?.Invoke();
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= until) return false;
+            await Task.Delay(250);
+        }
+        return true;
     }
 
     /// <summary>Removes every wallpaper window (the wallpaper was turned off). <see cref="StartAsync"/> brings it back.</summary>
@@ -123,6 +203,7 @@ public sealed class WallpaperManager : IDisposable
             var w = WallpaperWindow.Create(monitor);
             w.MessageReceived += OnWindowMessage;
             w.DestroyedExternally += OnWindowDestroyedExternally;
+            w.ProcessFailed += OnProcessFailed;
             _windows.Add(w);
             if (!w.AttachTo(target)) continue;
             await w.InitializeAsync(_env!, _devTools);
@@ -201,8 +282,9 @@ public sealed class WallpaperManager : IDisposable
         if (msg.TryGetProperty("type", out var t) && t.GetString() == "ready")
         {
             Log.Information("Page ready on {Monitor}: {Message}", w.Monitor.DeviceName, msg.GetRawText());
-            // The page may have missed a pause sent before its listener existed; re-send the current state.
-            if (w.IsPaused) w.Post("""{"type":"pause"}""");
+            // The page may have missed a pause sent before its listener existed, or (reloaded after a crash) started
+            // with an older state in its init script: re-send the current state either way.
+            w.Post(w.IsPaused ? """{"type":"pause"}""" : """{"type":"resume"}""");
         }
         else if (msg.TryGetProperty("type", out t) && t.GetString() == "log")
         {
@@ -228,6 +310,7 @@ public sealed class WallpaperManager : IDisposable
         {
             w.MessageReceived -= OnWindowMessage;
             w.DestroyedExternally -= OnWindowDestroyedExternally;
+            w.ProcessFailed -= OnProcessFailed;
             w.Dispose();
         }
         _windows.Clear();

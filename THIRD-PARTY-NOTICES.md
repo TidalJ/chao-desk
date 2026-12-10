@@ -7,6 +7,7 @@ sheets were generated with AI tools for it). The app uses, and its installer shi
 |---|---|---|
 | [H.NotifyIcon.Wpf](https://github.com/HavenDV/H.NotifyIcon) | Notification-area icon | MIT |
 | [Serilog](https://github.com/serilog/serilog), [Serilog.Sinks.File](https://github.com/serilog/serilog-sinks-file) | Logging | Apache-2.0 |
+| [Microsoft.Diagnostics.NETCore.Client](https://github.com/dotnet/diagnostics) (with Microsoft.Extensions.Logging.Abstractions and DependencyInjection.Abstractions) | Diagnostic dumps when the app freezes or crashes | MIT |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) (Microsoft.ML.OnnxRuntime) | Text recognition | MIT |
 | [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Wallpaper rendering | Microsoft WebView2 SDK licence (redistributable) |
 | [PP-OCRv5](https://github.com/PaddlePaddle/PaddleOCR) models, as ONNX from [RapidOCR](https://github.com/RapidAI/RapidOCR) | Text recognition models (not in git; downloaded at build time) | Apache-2.0 |

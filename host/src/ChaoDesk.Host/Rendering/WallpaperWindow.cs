@@ -52,6 +52,9 @@ public sealed class WallpaperWindow : IDisposable
     /// <summary>Raised when the native window is destroyed from outside (e.g. Explorer restarted).</summary>
     public event Action<WallpaperWindow>? DestroyedExternally;
 
+    /// <summary>A WebView2 process behind this window ended or hung (raised on the UI thread).</summary>
+    public event Action<WallpaperWindow, CoreWebView2ProcessFailedKind>? ProcessFailed;
+
     private WallpaperWindow(MonitorInfo monitor)
     {
         Monitor = monitor;
@@ -106,7 +109,11 @@ public sealed class WallpaperWindow : IDisposable
         core.NavigationCompleted += (_, e) =>
             Log.Debug("Navigation completed on {Monitor}: success={Success} status={Status} url={Url}",
                 Monitor.DeviceName, e.IsSuccess, e.WebErrorStatus, core.Source);
-        core.ProcessFailed += (_, e) => Log.Error("WebView2 process failed: {Kind} ({Reason}) on {Monitor}", e.ProcessFailedKind, e.Reason, Monitor.DeviceName);
+        core.ProcessFailed += (_, e) =>
+        {
+            Log.Error("WebView2 process failed: {Kind} ({Reason}, exit code {Code}) on {Monitor}", e.ProcessFailedKind, e.Reason, e.ExitCode, Monitor.DeviceName);
+            ProcessFailed?.Invoke(this, e.ProcessFailedKind);
+        };
 
         // Enforce "no network": only requests to the virtual host are allowed.
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
@@ -138,6 +145,18 @@ public sealed class WallpaperWindow : IDisposable
         string url = $"https://{VirtualHost}/{content.Entry.TrimStart('/')}";
         Log.Information("Navigating {Monitor} to {Url} ({Folder})", Monitor.DeviceName, url, content.Folder);
         core.Navigate(url);
+    }
+
+    /// <summary>
+    /// Loads the same page again after its process crashed or hung. Only <c>Navigate</c>: the init script is still
+    /// registered, and async calls such as adding it again do not complete while the page has no process.
+    /// </summary>
+    public void Reload()
+    {
+        var core = WebView;
+        if (core == null || Content == null) return;
+        IsPageReady = false;
+        core.Navigate($"https://{VirtualHost}/{Content.Entry.TrimStart('/')}");
     }
 
     public void Post(string json)

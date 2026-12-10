@@ -6,8 +6,9 @@ namespace ChaoDesk.Host.Health;
 
 /// <summary>
 /// Hotkeys, the tray and every window run on the one window thread; if it stops answering, the whole app looks dead.
-/// A background thread pings it every second: a long silence is logged, and a silence past
-/// <see cref="RestartAfter"/> restarts the app. Gaps in this thread's own timing (sleep, resume) start the count over.
+/// A background thread pings it every second: a long silence is logged with a diagnostic dump of what it is stuck
+/// on, and a silence past <see cref="RestartAfter"/> restarts the app. Gaps in this thread's own timing (sleep,
+/// resume) start the count over.
 /// </summary>
 internal sealed class UiWatchdog : IDisposable
 {
@@ -19,6 +20,7 @@ internal sealed class UiWatchdog : IDisposable
     private readonly Dispatcher _ui;
     private readonly Action _restart;
     private readonly Thread _thread;
+    private readonly RecoveryBudget _stallDumps = new(1, TimeSpan.FromMinutes(30));
     private volatile bool _stopped;
     private long _answered = Environment.TickCount64;
 
@@ -55,6 +57,9 @@ internal sealed class UiWatchdog : IDisposable
                 case Verdict.Report when !reported:
                     reported = true;
                     Log.Warning("Window thread has not answered for {Seconds:0} s", silent.TotalSeconds);
+                    // What it is stuck on, even when it recovers by itself (at most one such dump per half hour). On
+                    // another thread: this loop must keep counting, or the wait would look like sleep and reset it.
+                    if (_stallDumps.TryTake(DateTime.UtcNow)) _ = Task.Run(() => DiagnosticDump.Write("stall"));
                     break;
                 case Verdict.Restart when !Debugger.IsAttached:
                     Log.Error("Window thread frozen for {Seconds:0} s", silent.TotalSeconds);

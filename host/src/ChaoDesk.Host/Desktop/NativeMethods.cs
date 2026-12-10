@@ -397,6 +397,15 @@ internal static class NativeMethods
     [DllImport("kernel32.dll")]
     public static extern uint GetCurrentThreadId();
 
+    // Application Recovery and Restart: Windows Error Reporting restarts a registered app after a crash or a hang.
+    public const uint RESTART_NO_PATCH = 4, RESTART_NO_REBOOT = 8;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern int RegisterApplicationRestart(string? pwzCommandline, uint dwFlags);
+
+    [DllImport("kernel32.dll")]
+    public static extern int UnregisterApplicationRestart();
+
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);

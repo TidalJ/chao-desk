@@ -134,3 +134,11 @@ Settings…	设置…
 Add task…	添加待办…
 Open DevTools	打开 DevTools
 Exit	退出
+The wallpaper was paused	壁纸已暂停
+It failed several times in a row. The tools keep working; it comes back when Chao Desk restarts.	壁纸连续出错多次。各项工具照常可用，重启 Chao Desk 后壁纸会恢复。
+Window drawing	窗口绘制
+software (switched after a display fault)	软件渲染（显示故障后自动切换）
+graphics card	显卡
+Diagnostic dumps	诊断转储文件
+{0} in {1}	{0} 个，位于 {1}
+none	无

@@ -39,7 +39,8 @@ public partial class App : Application
         {
             StartupDiagnostics.Record($"Early exit; primary={_singleInstance.IsPrimary}; exitRequested={exitRequested}");
             // Another instance owns the desktop: forward the request and quit.
-            if (!_singleInstance.IsPrimary)
+            // A restart that finds a copy already running (both routes fired) leaves quietly instead of opening Settings.
+            if (!_singleInstance.IsPrimary && !Health.AppRestart.IsRestart(e.Args))
                 StartupDiagnostics.Record($"Signal running instance: {SingleInstance.SignalRunningInstance(exitRequested, panelRequested)}");
             _singleInstance.Dispose();
             _singleInstance = null;
@@ -52,12 +53,17 @@ public partial class App : Application
         AppPaths.EnsureCreated();
         Logging.Initialize();
         Log.Information("Chao Desk {Version} starting (OS {Os})", typeof(App).Assembly.GetName().Version, Environment.OSVersion);
+        Health.AppRestart.NoteStart(e.Args);
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
         {
             Log.Fatal(ev.ExceptionObject as Exception, "Unhandled exception");
-            if (ev.IsTerminating) Health.AppRestart.TryRelaunch($"crash ({ev.ExceptionObject?.GetType().Name})");
+            if (ev.IsTerminating)
+            {
+                Health.DiagnosticDump.Write("crash");
+                Health.AppRestart.TryRelaunch($"crash ({ev.ExceptionObject?.GetType().Name})");
+            }
             Cleanup();
         };
         SessionEnding += (_, ev) =>
@@ -89,12 +95,18 @@ public partial class App : Application
 
     private void ShowSettings() => _host?.ShowSettings();
 
-    /// <summary>A frozen window thread or windows that stopped drawing bring the app back by a restart.</summary>
+    /// <summary>
+    /// Recovery in steps, smallest first: windows that stop drawing switch to software rendering, a wallpaper whose
+    /// browser process fails is rebuilt on its own (see the wallpaper manager); only a frozen window thread, drawing
+    /// that software rendering cannot bring back, or a crash restarts the whole app, after writing a diagnostic dump.
+    /// </summary>
     private void StartHealthChecks()
     {
+        Health.AppRestart.RegisterWithWindows();
         _watchdog = new Health.UiWatchdog(Dispatcher, () =>
         {
             // Runs on the watchdog thread: the window thread cannot clean up, so end the process outright.
+            Health.DiagnosticDump.Write("freeze");
             if (!Health.AppRestart.TryRelaunch("window thread frozen")) return;
             Log.CloseAndFlush();
             System.Diagnostics.Process.GetCurrentProcess().Kill(); // exit handlers could wait on the frozen thread
