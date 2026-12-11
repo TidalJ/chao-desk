@@ -7,21 +7,39 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Serilog;
 
-namespace ChaoDesk.Host.Files;
+namespace ChaoDesk.Host.Desktop;
 
 /// <summary>
-/// The "\Chao Desk\File index" scheduled task: runs <c>ChaoDesk.exe --indexer</c> with highest privileges in the
+/// A scheduled task under "\Chao Desk\" that runs <c>ChaoDesk.exe &lt;argument&gt;</c> with highest privileges in the
 /// user's session. Creating it needs one UAC prompt; afterwards the app starts it on demand without any prompt
-/// (the same trick Everything's service plays).
+/// (the same trick Everything's service plays). The elevated side it starts only ever writes to the app.
 /// </summary>
-public static class IndexerTask
+public sealed class HelperTask
 {
-    public const string TaskName = @"\Chao Desk\File index";
+    /// <summary>Reads the NTFS file tables for file search.</summary>
+    public static readonly HelperTask FileIndex = new("file-index", @"\Chao Desk\File index", "--indexer",
+        "Chao Desk file search: reads the NTFS file tables so the launcher can find any file instantly. Started by Chao Desk when it runs; exits when Chao Desk exits.");
+
+    /// <summary>Hears hotkeys and the mouse while a window running as administrator is in front.</summary>
+    public static readonly HelperTask Input = new("input", @"\Chao Desk\Input", "--input",
+        "Chao Desk hotkeys and mouse: hears them while a window running as administrator is in front, and only tells Chao Desk what was pressed. Started by Chao Desk when it runs; exits when Chao Desk exits.");
+
+    public static IEnumerable<HelperTask> All => [FileIndex, Input];
+
+    public string Key { get; }
+    public string TaskName { get; }
+    public string Argument { get; }
+    private readonly string _description;
+
+    private HelperTask(string key, string taskName, string argument, string description)
+    {
+        Key = key; TaskName = taskName; Argument = argument; _description = description;
+    }
 
     public enum TaskState { Missing, Ready, WrongPath }
 
     /// <summary>Is the task registered, and does it start this executable?</summary>
-    public static TaskState Query()
+    public TaskState Query()
     {
         var (code, output) = RunSchtasks($"/Query /TN \"{TaskName}\" /XML");
         if (code != 0) return TaskState.Missing;
@@ -31,10 +49,19 @@ public static class IndexerTask
     }
 
     /// <summary>Starts the helper. Returns false if the task could not be started.</summary>
-    public static bool Start() => RunSchtasks($"/Run /TN \"{TaskName}\"").Code == 0;
+    public bool Start() => RunSchtasks($"/Run /TN \"{TaskName}\"").Code == 0;
+
+    /// <summary>Creates or replaces the task (one UAC prompt). False if the user declined.</summary>
+    public Task<bool> SetUpAsync() =>
+        RunElevatedAsync($"--register-task {Key} {WindowsIdentity.GetCurrent().User?.Value}");
+
+    /// <summary>Removes the task (one UAC prompt).</summary>
+    public Task<bool> RemoveAsync() => RunElevatedAsync($"--unregister-task {Key}");
+
+    public static HelperTask? FromKey(string key) => All.FirstOrDefault(t => t.Key == key);
 
     /// <summary>Runs this executable elevated with <paramref name="arguments"/> (one UAC prompt). False if the user declined.</summary>
-    public static async Task<bool> RunElevatedAsync(string arguments)
+    private static async Task<bool> RunElevatedAsync(string arguments)
     {
         try
         {
@@ -49,18 +76,15 @@ public static class IndexerTask
         }
     }
 
-    public static string RegisterArguments() => $"--register-indexer {WindowsIdentity.GetCurrent().User?.Value}";
-    public const string UnregisterArguments = "--unregister-indexer";
-
-    /// <summary><c>--register-indexer &lt;sid&gt;</c>, running elevated: create or replace the task for that user.</summary>
-    public static int RegisterElevated(string userSid)
+    /// <summary><c>--register-task &lt;key&gt; &lt;sid&gt;</c>, running elevated: create or replace the task for that user.</summary>
+    public int RegisterElevated(string userSid)
     {
         if (!Regex.IsMatch(userSid, @"^S-1-[0-9-]+$")) return 1;
         string xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
-                <Description>Chao Desk file search: reads the NTFS file tables so the launcher can find any file instantly. Started by Chao Desk when it runs; exits when Chao Desk exits.</Description>
+                <Description>{SecurityElement.Escape(_description)}</Description>
               </RegistrationInfo>
               <Principals>
                 <Principal id="Author">
@@ -80,12 +104,12 @@ public static class IndexerTask
                 <Enabled>true</Enabled>
                 <Hidden>false</Hidden>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                <Priority>7</Priority>
+                <Priority>{(this == Input ? 4 : 7)}</Priority>
               </Settings>
               <Actions Context="Author">
                 <Exec>
                   <Command>{SecurityElement.Escape(Environment.ProcessPath)}</Command>
-                  <Arguments>--indexer</Arguments>
+                  <Arguments>{Argument}</Arguments>
                 </Exec>
               </Actions>
             </Task>
@@ -95,18 +119,18 @@ public static class IndexerTask
         {
             File.WriteAllText(file, xml, Encoding.Unicode);
             var (code, output) = RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{file}\" /F");
-            if (code != 0) Log.Error("schtasks /Create failed ({Code}): {Output}", code, output.Trim());
-            else Log.Information("Registered the file index task for {Sid}", userSid);
+            if (code != 0) Log.Error("schtasks /Create {Task} failed ({Code}): {Output}", TaskName, code, output.Trim());
+            else Log.Information("Registered the task {Task} for {Sid}", TaskName, userSid);
             return code;
         }
         finally { try { File.Delete(file); } catch { /* temp file */ } }
     }
 
-    /// <summary><c>--unregister-indexer</c>, running elevated.</summary>
-    public static int UnregisterElevated()
+    /// <summary><c>--unregister-task &lt;key&gt;</c>, running elevated.</summary>
+    public int UnregisterElevated()
     {
         var (code, output) = RunSchtasks($"/Delete /TN \"{TaskName}\" /F");
-        if (code != 0) Log.Warning("schtasks /Delete failed ({Code}): {Output}", code, output.Trim());
+        if (code != 0) Log.Warning("schtasks /Delete {Task} failed ({Code}): {Output}", TaskName, code, output.Trim());
         return code;
     }
 

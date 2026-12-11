@@ -393,3 +393,11 @@ Back to this theme's own panel; other adjustments stay	恢复这个主题自带�
 Panel colour	面板颜色
 Panel colours	面板渐变色
 Font	字体
+Over administrator windows	管理员窗口前也能用
+Hotkeys and the mouse don't reach apps run as administrator.	以管理员身份运行的程序在前台时，快捷键和鼠标手势无效。
+Set up for another copy of Chao Desk; set it up again.	设置的是另一份 Chao Desk，请重新设置。
+On: hotkeys and the mouse work over every window.	已开启：在任何窗口前快捷键和鼠标手势都能用。
+Starting… until then, not over administrator windows.	正在启动……启动前在管理员窗口前暂时无效。
+Deletes the scheduled task that listens for hotkeys (asks for administrator permission).	删除用于监听快捷键的计划任务（需要管理员权限）。
+Creates a scheduled task that listens for hotkeys with administrator rights, so they also work over apps run as administrator and games. Windows asks once.	创建一个以管理员权限监听快捷键的计划任务，让快捷键在管理员程序和游戏前也能用。Windows 只询问一次。
+Remove the scheduled task? Hotkeys and the mouse then no longer work over apps run as administrator. Windows asks for administrator permission.	删除这个计划任务吗？之后在管理员程序前快捷键和鼠标手势将无效。Windows 会请求管理员权限。

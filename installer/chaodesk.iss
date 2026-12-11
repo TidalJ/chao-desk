@@ -17,6 +17,7 @@
 #define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 #define AppIdKey "{7CBE2AA3-F1DE-4CCC-9A2D-EAAB8C49DEDB}"
 #define IndexerTask "\Chao Desk\File index"
+#define InputTask "\Chao Desk\Input"
 #define WebView2Key "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 ; Microsoft's own installers, always the latest: the .NET 8 Desktop Runtime (x64) and the WebView2 bootstrapper.
 #define DotNetInstallerUrl "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe"
@@ -278,13 +279,28 @@ begin
   StopRunningApp(ExpandConstant('{app}\{#AppExe}'));
 end;
 
-{ The file search task was created with administrator rights; removing it needs them too (one prompt). }
-procedure RemoveIndexerTask();
+function TaskExists(const Name: String): Boolean;
 var
   ResultCode: Integer;
 begin
-  if not Exec(ExpandConstant('{sys}\schtasks.exe'), '/Query /TN "{#IndexerTask}"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then Exit;
-  ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "{#IndexerTask}" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), '/Query /TN "' + Name + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+{ The file search and input tasks were created with administrator rights; removing them needs them too (one prompt for both). }
+procedure RemoveIndexerTask();
+var
+  Commands: String;
+  ResultCode: Integer;
+begin
+  Commands := '';
+  if TaskExists('{#IndexerTask}') then Commands := 'schtasks /Delete /TN "{#IndexerTask}" /F';
+  if TaskExists('{#InputTask}') then
+  begin
+    if Commands <> '' then Commands := Commands + ' & ';
+    Commands := Commands + 'schtasks /Delete /TN "{#InputTask}" /F';
+  end;
+  if Commands = '' then Exit;
+  ShellExec('runas', ExpandConstant('{cmd}'), '/c ' + Commands, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

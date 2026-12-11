@@ -1,3 +1,4 @@
+using ChaoDesk.Host.Desktop;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -102,7 +103,7 @@ public sealed class FileIndexService : IDisposable
     /// <summary>Creates the scheduled task (one UAC prompt) and starts indexing. False if the user declined.</summary>
     public async Task<bool> SetUpAsync()
     {
-        bool ok = await IndexerTask.RunElevatedAsync(IndexerTask.RegisterArguments());
+        bool ok = await HelperTask.FileIndex.SetUpAsync();
         Log.Information("File index setup {Result}", ok ? "succeeded" : "was declined or failed");
         if (!ok) return false;
         Stop();
@@ -129,7 +130,7 @@ public sealed class FileIndexService : IDisposable
     public async Task<bool> RemoveAsync()
     {
         Stop();
-        bool ok = await IndexerTask.RunElevatedAsync(IndexerTask.UnregisterArguments);
+        bool ok = await HelperTask.FileIndex.RemoveAsync();
         try { File.Delete(SnapshotPath); } catch (IOException) { }
         IndexCheckpoints.Delete(IndexCheckpoints.DefaultPath);
         SetState(FileIndexState.NotSetUp);
@@ -140,10 +141,10 @@ public sealed class FileIndexService : IDisposable
     {
         while (!token.IsCancellationRequested)
         {
-            switch (IndexerTask.Query())
+            switch (HelperTask.FileIndex.Query())
             {
-                case IndexerTask.TaskState.Missing: SetState(FileIndexState.NotSetUp); return;
-                case IndexerTask.TaskState.WrongPath: SetState(FileIndexState.NeedsRepair); return;
+                case HelperTask.TaskState.Missing: SetState(FileIndexState.NotSetUp); return;
+                case HelperTask.TaskState.WrongPath: SetState(FileIndexState.NeedsRepair); return;
             }
             if (!_snapshotTried) LoadSnapshot();
             SetState(FileIndexState.Starting);
@@ -226,7 +227,7 @@ public sealed class FileIndexService : IDisposable
         await using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 1 << 20, 0);
         var connect = pipe.WaitForConnectionAsync(token);
-        if (!IndexerTask.Start()) throw new IOException("the file index task could not be started");
+        if (!HelperTask.FileIndex.Start()) throw new IOException("the file index task could not be started");
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             timeout.CancelAfter(TimeSpan.FromSeconds(30));

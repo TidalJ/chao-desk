@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using ChaoDesk.Host.Desktop;
 using ChaoDesk.Host.Files;
 using ChaoDesk.Host.Input;
 using ChaoDesk.Host.Library;
@@ -98,6 +99,10 @@ public interface ISettingsHost
     string FileSearchStatus { get; }
     long FileIndexMemory { get; }
     Task SetUpFileSearchAsync();
+    HelperTask.TaskState InputHelperTask { get; }
+    bool InputHelperActive { get; }
+    Task SetUpInputHelperAsync();
+    Task RemoveInputHelperAsync();
     Task RemoveFileSearchAsync();
     event Action? StateChanged;
 }
@@ -198,6 +203,7 @@ public partial class SettingsWindow : Window
         if (DiagnosticsPage.Visibility == Visibility.Visible) BuildDiagnostics();
         if (TasksPage.Visibility == Visibility.Visible) BuildTasks();
         if (LauncherPage.Visibility == Visibility.Visible) UpdateFileSearchStatus();
+        if (GeneralPage.Visibility == Visibility.Visible) UpdateInputHelperStatus();
         if (HomePage.Visibility == Visibility.Visible) BuildHome();
         if (ClipboardPage.Visibility == Visibility.Visible) ClipboardCountText.Text = ClipboardCountLine();
     }
@@ -564,6 +570,7 @@ public partial class SettingsWindow : Window
         PauseBatteryCheck.IsChecked = s.PauseOnBattery;
         MouseCheck.IsChecked = s.MouseInteraction;
         EdgeVolumeCheck.IsChecked = s.EdgeWheelVolume;
+        UpdateInputHelperStatus();
         StartupCheck.IsChecked = s.StartWithWindows;
         OnlineCheck.IsChecked = s.OnlineInfo;
         AutoUpdateCheck.IsChecked = s.CheckForUpdates;
@@ -723,6 +730,54 @@ public partial class SettingsWindow : Window
         {
             FileSearchSetupButton.IsEnabled = true;
             LoadLauncher();
+        }
+    }
+
+    /// <summary>The "Over administrator windows" row: is the input helper set up and listening?</summary>
+    private void UpdateInputHelperStatus()
+    {
+        var task = _host.InputHelperTask;
+        bool active = _host.InputHelperActive;
+        InputHelperText.Text = task switch
+        {
+            HelperTask.TaskState.Missing => Loc.T("Hotkeys and the mouse don't reach apps run as administrator."),
+            HelperTask.TaskState.WrongPath => Loc.T("Set up for another copy of Chao Desk; set it up again."),
+            _ when active => Loc.T("On: hotkeys and the mouse work over every window."),
+            _ => Loc.T("Starting… until then, not over administrator windows."),
+        };
+        InputHelperDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+            task == HelperTask.TaskState.Ready && active ? "SuccessBrush" : task == HelperTask.TaskState.WrongPath ? "DangerBrush" : "PlaceholderBrush");
+        _inputHelperRemoves = task == HelperTask.TaskState.Ready;
+        InputHelperButton.Content = task switch
+        {
+            HelperTask.TaskState.Missing => Loc.T("Set up…"),
+            HelperTask.TaskState.WrongPath => Loc.T("Set up again…"),
+            _ => Loc.T("Remove…"),
+        };
+        InputHelperButton.ToolTip = _inputHelperRemoves
+            ? Loc.T("Deletes the scheduled task that listens for hotkeys (asks for administrator permission).")
+            : Loc.T("Creates a scheduled task that listens for hotkeys with administrator rights, so they also work over apps run as administrator and games. Windows asks once.");
+    }
+
+    private bool _inputHelperRemoves;
+
+    private async void OnInputHelperSetup(object sender, RoutedEventArgs e)
+    {
+        InputHelperButton.IsEnabled = false;
+        try
+        {
+            if (_inputHelperRemoves)
+            {
+                if (MessageBox.Show(this, Loc.T("Remove the scheduled task? Hotkeys and the mouse then no longer work over apps run as administrator. Windows asks for administrator permission."),
+                        "Chao Desk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                await _host.RemoveInputHelperAsync();
+            }
+            else await _host.SetUpInputHelperAsync();
+        }
+        finally
+        {
+            InputHelperButton.IsEnabled = true;
+            UpdateInputHelperStatus();
         }
     }
 

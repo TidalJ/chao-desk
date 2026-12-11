@@ -759,6 +759,18 @@
                                 <Separator Style="{StaticResource RowSeparator}" />
                                 <Grid Style="{StaticResource SettingRow}">
                                     <StackPanel>
+                                        <TextBlock Style="{StaticResource SettingLabel}" Text="Over administrator windows" />
+                                        <DockPanel Margin="0,4,0,0">
+                                            <Ellipse x:Name="InputHelperDot" Width="6" Height="6" Fill="{DynamicResource PlaceholderBrush}" Margin="0,7,7,0" VerticalAlignment="Top" />
+                                            <TextBlock x:Name="InputHelperText" Style="{StaticResource SettingHint}" Margin="0" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                    <Button x:Name="InputHelperButton" Style="{StaticResource SecondaryButton}" Content="Set up…" Click="OnInputHelperSetup"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <Separator Style="{StaticResource RowSeparator}" />
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <StackPanel>
                                         <TextBlock Style="{StaticResource SettingLabel}" Text="Translation service" />
                                         <TextBlock Style="{StaticResource SettingHint}" Text="Free, no account. Text is sent only when you translate." />
                                     </StackPanel>

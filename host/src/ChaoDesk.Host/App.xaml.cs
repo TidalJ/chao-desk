@@ -118,24 +118,26 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// The same executable doubles as the elevated file index helper and its one-time setup.
+    /// The same executable doubles as the elevated helpers (file index, input) and their one-time setup.
     /// Those modes run without the single-instance check, a tray icon or any window.
     /// </summary>
     private bool RunHelperMode(string[] args)
     {
         if (args.Length == 0) return false;
         string mode = args[0].ToLowerInvariant();
-        if (mode is not ("--indexer" or "--register-indexer" or "--unregister-indexer")) return false;
+        if (mode is not ("--indexer" or "--input" or "--register-task" or "--unregister-task")) return false;
         System.IO.Directory.CreateDirectory(AppPaths.Logs);
-        Logging.Initialize("indexer");
+        Logging.Initialize(mode == "--input" ? "input" : "indexer");
         int code;
         try
         {
+            var task = args.Length > 1 ? Desktop.HelperTask.FromKey(args[1]) : null;
             code = mode switch
             {
                 "--indexer" => Files.IndexerHelper.Run(),
-                "--register-indexer" => args.Length > 1 ? Files.IndexerTask.RegisterElevated(args[1]) : 1,
-                _ => Files.IndexerTask.UnregisterElevated(),
+                "--input" => Input.InputHelper.Run(),
+                "--register-task" => task != null && args.Length > 2 ? task.RegisterElevated(args[2]) : 1,
+                _ => task?.UnregisterElevated() ?? 1,
             };
         }
         catch (Exception ex)

@@ -67,6 +67,8 @@ public sealed class AppHost : ISettingsHost, IDisposable
     private int _panelPressPending, _panelVisibilityGeneration;
     private IntPtr _panelPointerOwner;
     private bool _hotkeysSuspended;
+    private readonly InputHelperService _input = new();
+    private int _hotkeyRetries;
     private readonly ScreenshotService _screenshots;
     private QuickLookHook? _quickLookHook;
     private QuickLookWindow? _quickLook;
@@ -164,6 +166,18 @@ public sealed class AppHost : ISettingsHost, IDisposable
 
         // Launcher, clipboard history and file search.
         _hotkeys = new HotkeyManager(_messageWindow);
+        // Over a window running as administrator only an elevated listener hears keys and the mouse: while the input
+        // helper is connected it holds the hotkeys and the mouse hook, and the moment it is gone the app takes them back.
+        _input.ActiveChanged += () => _messageWindow.Dispatch(() =>
+        {
+            if (_disposed) return;
+            _hotkeyRetries = 3;
+            ApplyHotkeys();
+            StateChanged?.Invoke();
+        });
+        _input.HotkeyPressed += name => _messageWindow.Dispatch(() => RunHotkey(name));
+        _input.PanelGesture += () => _messageWindow.Dispatch(() => { if (!_disposed) TogglePanel(); });
+        _input.HotkeyRegistered += (name, ok) => _messageWindow.Dispatch(() => OnHelperHotkey(name, ok));
         _screenshots = new ScreenshotService(ScreenshotOptions) { Recognize = ShowOcr };
         _tray.ScreenshotRequested += () => AfterLauncherCloses(() => _screenshots.StartRegion());
         _screenshots.Pins.PinHotkey = () => _settings.PinHotkey;
@@ -183,6 +197,7 @@ public sealed class AppHost : ISettingsHost, IDisposable
         _files.Index.SetExcludedFolders(_settings.FileSearchExcluded);
         _files.StatusChanged += () => _messageWindow.Dispatch(() => { if (!_disposed) StateChanged?.Invoke(); });
         ApplyHotkeys();
+        _input.Start();
         ApplyQuickLook();
         _catalog.Refresh();
         if (_settings.FileSearchEnabled) _files.Start();
@@ -1042,9 +1057,18 @@ public sealed class AppHost : ISettingsHost, IDisposable
         foreach (int id in _hotkeyIds.Values) _hotkeys.Unregister(id);
         _hotkeyIds.Clear();
         _hotkeyProblems.Clear();
+        var forHelper = new Dictionary<string, string>();
         if (!_hotkeysSuspended)
             foreach (var def in HotkeyDefs)
-                if (def.Enabled()) RegisterHotkey(def.Name, def.Get(), def.Run);
+            {
+                if (!def.Enabled() || def.Get().Length == 0) continue;
+                if (_input.Active) forHelper[def.Name] = def.Get();
+                else RegisterHotkey(def.Name, def.Get(), def.Run);
+            }
+        if (_input.Active) _input.Publish(_hotkeysSuspended, _settings.EdgeWheelVolume, _settings.PanelMouseTrigger, forHelper);
+        else if (_hotkeyProblems.Count > 0 && _hotkeyRetries-- > 0)
+            // Just taken back from the helper: it may need a moment to exit and free the keys.
+            _ = Task.Delay(1500).ContinueWith(_ => _messageWindow.Dispatch(() => { if (!_disposed && !_input.Active) ApplyHotkeys(); }));
         _tray.SetHotkeys(_settings.LauncherHotkey, _settings.ClipboardHotkey, _settings.ClipboardEnabled, _settings.ScreenshotHotkey);
         _tray.SetPanelHotkey(_settings.PanelHotkey);
         UpdatePanelMouse();
@@ -1059,6 +1083,7 @@ public sealed class AppHost : ISettingsHost, IDisposable
         // Hotkey-only panels still need outside-press dismissal, and the edge wheel changes the volume. Reuse this
         // same hook for both; never install a second global mouse hook.
         bool edgeVolume = _settings.EdgeWheelVolume;
+        if (_input.Active) { mode = "none"; edgeVolume = false; } // the helper's hook does both
         if (mode == "none" && !observe && !edgeVolume) { _panelMouse?.Dispose(); _panelMouse = null; return; }
         if (_panelMouse == null) _panelMouse = new PanelMouseHook(mode, () => _messageWindow.Dispatch(TogglePanel));
         else _panelMouse.SetMode(mode);
@@ -1103,6 +1128,23 @@ public sealed class AppHost : ISettingsHost, IDisposable
     {
         if (_actionPanel == null) TogglePanel();
         _actionPanel!.ShowMaterialPreview();
+    }
+
+    /// <summary>A hotkey the input helper heard.</summary>
+    private void RunHotkey(string which)
+    {
+        var def = HotkeyDefs.FirstOrDefault(d => d.Name == which);
+        if (_disposed || _hotkeysSuspended || def == null || !def.Enabled()) return;
+        try { def.Run(); }
+        catch (Exception ex) { Log.Error(ex, "Hotkey {Hotkey} handler failed", which); }
+    }
+
+    private void OnHelperHotkey(string which, bool ok)
+    {
+        if (_disposed || !_input.Active) return;
+        if (ok) _hotkeyProblems.Remove(which);
+        else _hotkeyProblems[which] = HotkeyText(which);
+        StateChanged?.Invoke();
     }
 
     private void RegisterHotkey(string which, string text, Action action)
@@ -1475,6 +1517,22 @@ public sealed class AppHost : ISettingsHost, IDisposable
     public string FileSearchStatus => _settings.FileSearchEnabled ? _files.StatusText : Loc.T("File search is off.");
     public long FileIndexMemory => _files.Index.MemoryBytes;
 
+    public HelperTask.TaskState InputHelperTask => _input.TaskState;
+    public bool InputHelperActive => _input.Active;
+
+    public async Task SetUpInputHelperAsync()
+    {
+        await _input.SetUpAsync();
+        await Task.Delay(1500); // let it connect, so the row shows it on
+        StateChanged?.Invoke();
+    }
+
+    public async Task RemoveInputHelperAsync()
+    {
+        await _input.RemoveAsync();
+        StateChanged?.Invoke();
+    }
+
     public async Task SetUpFileSearchAsync()
     {
         _launcher?.Hide();
@@ -1554,6 +1612,7 @@ public sealed class AppHost : ISettingsHost, IDisposable
         _launcher?.Close();
         _clipWindow?.Close();
         _actionPanel?.Close();
+        _input.Dispose();
         _panelMouse?.Dispose();
         _hotkeys.Dispose();
         _quickLookHook?.Dispose();
