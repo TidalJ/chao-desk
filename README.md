@@ -1,32 +1,29 @@
 # Chao Desk
 
-A personal desktop toolkit for Windows that keeps growing with the tools I use every day. It replaces
-uTools and Everything without their ads and bundles:
+**The best personal desktop toolkit for Windows — launcher, file search, clipboard, screenshots, OCR and more, in one free open-source app. No ads, no bundles.**
 
-- **Launcher** (Alt+Space) — one search box for apps (pinyin and initials work: `wx` finds 微信),
-  every file on your NTFS drives, Chao Desk commands, quick sums and web addresses.
-- **File search** — Everything-style: reads the drives' file tables, finds any of millions of files as
-  you type, and stays current by itself.
-- **Clipboard history** (Shift+`, the ~ key) — text, images and copied files; search, pin, and paste
-  back into the window you came from.
-- **Screenshots** (Shift+F2) — Snipaste-style: snap to windows, mark up, copy, save, pin to the screen
-  (Shift+F3), quick whole-screen capture (Shift+F1) and scrolling long screenshots (Shift+F4).
-- **Text recognition** (Ctrl+`) — pick an area and get its text, offline (PP-OCRv5), with an optional
-  translation under it.
-- **Quick Look** (Space in Explorer) — preview pictures, PDF, video, music, text and code, Office documents
-  and folders without opening them.
-- **Translation** — translate recognised text and clipboard entries (Chinese ↔ English, or into another
-  language), with free online services and no account.
-- **Volume at the screen edge** — push the pointer to the top or bottom of a screen and scroll to change the
-  volume (fullscreen games and videos keep their wheel; Settings → General turns it off).
-- **Over administrator windows** — with one Windows prompt in Settings → General, hotkeys, the panel gesture and
-  the edge volume also work while an app run as administrator (or a game) is in front.
-- **Interactive wallpaper** (optional) — a painted lotus pond behind your desktop icons, with koi that
-  chase food when you click the water, a desktop card with calendar, tasks, weather and more.
+![License](https://img.shields.io/badge/license-MIT-green) ![Platform](https://img.shields.io/badge/platform-Windows-blue) ![Language](https://img.shields.io/badge/.NET-8-purple)
 
-The whole app is in English or Simplified Chinese (界面支持简体中文), following Windows unless you choose.
+> 免费开源的 Windows 个人桌面工具箱：启动器、文件搜索、剪贴板、截图、OCR、翻译，一个应用全搞定，无广告。
 
-The wallpaper is one module among the tools and can be turned off.
+## Features at a glance
+
+| Tool | Shortcut | What it does |
+|---|---|---|
+| Launcher | Alt+Space | Search apps (pinyin works), files, commands, sums, web |
+| File search | — | Everything-style NTFS search, millions of files as you type |
+| Clipboard history | Shift+` | Text, images, files; search, pin, paste back |
+| Screenshots | Shift+F2 | Snipaste-style capture, markup, pin, scrolling shots |
+| OCR | Ctrl+` | Offline text recognition (PP-OCRv5) + translation |
+| Quick Look | Space | Preview pictures, PDF, video, Office, code in Explorer |
+| Translation | — | Chinese ↔ English, free online services, no account |
+| Edge volume | Scroll at screen edge | Change volume without leaving your app |
+| Interactive wallpaper | — | Lotus pond with koi, calendar, tasks, weather cards |
+| Action panel | Middle click / Ctrl+Space | Your shortcuts, liquid-glass panel at the pointer |
+
+Full English / 简体中文 interface. Replaces uTools and Everything without their ads.
+
+---
 
 ## Install
 
