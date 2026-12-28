@@ -1,3 +1,5 @@
+![Chao Desk](assets/banner.webp)
+
 # Chao Desk
 
 **The best personal desktop toolkit for Windows — launcher, file search, clipboard, screenshots, OCR and more, in one free open-source app. No ads, no bundles.**
